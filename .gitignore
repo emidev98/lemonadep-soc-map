@@ -1,0 +1,10 @@
+*.img
+*.bin
+!cave/cave.bin
+out/
+.venv/
+__pycache__/
+*.zip
+*.tar.gz
+*.log
+.privacy*

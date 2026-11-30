@@ -1,0 +1,56 @@
+# v5 soc check, gate and store (file offset); VA = 0xffff800010080000 + offset
+
+Disassembly of section .data:
+
+0000000000cfbac4 <.data+0xcfbac4>:
+  cfbac4:	b9516e68 	ldr	w8, [x19, #4460]
+  cfbac8:	71018d1f 	cmp	w8, #0x63
+  cfbacc:	540004ac 	b.gt	0xcfbb60
+  cfbad0:	b906ef3f 	str	wzr, [x25, #1772]
+  cfbad4:	3946c2c8 	ldrb	w8, [x22, #432]
+  cfbad8:	34000408 	cbz	w8, 0xcfbb58
+  cfbadc:	39444ac8 	ldrb	w8, [x22, #274]
+  cfbae0:	b9515663 	ldr	w3, [x19, #4436]
+  cfbae4:	f000dd74 	adrp	x20, 0x28aa000
+  cfbae8:	b9515e6a 	ldr	w10, [x19, #4444]
+  cfbaec:	f000c9ab 	adrp	x11, 0x2632000
+  cfbaf0:	52800089 	mov	w9, #0x4                   	// #4
+  cfbaf4:	7100011f 	cmp	w8, #0x0
+  cfbaf8:	52800188 	mov	w8, #0xc                   	// #12
+  cfbafc:	b946f28c 	ldr	w12, [x20, #1776]
+  cfbb00:	b94f916b 	ldr	w11, [x11, #3984]
+  cfbb04:	1a891115 	csel	w21, w8, w9, ne	// ne = any
+  cfbb08:	6b0a007f 	cmp	w3, w10
+  cfbb0c:	1a8ca7e4 	csinc	w4, wzr, w12, ge	// ge = tcont
+  cfbb10:	7100057f 	cmp	w11, #0x1
+  cfbb14:	b906f284 	str	w4, [x20, #1776]
+  cfbb18:	540000ea 	b.ge	0xcfbb34  // b.tcont
+  cfbb1c:	6b15009f 	cmp	w4, w21
+  cfbb20:	540001cd 	b.le	0xcfbb58
+  cfbb24:	2a1f03e8 	mov	w8, wzr
+  cfbb28:	320002a9 	orr	w9, w21, #0x1
+  cfbb2c:	b906f289 	str	w9, [x20, #1776]
+  cfbb30:	1400000b 	b	0xcfbb5c
+  cfbb34:	b9514a62 	ldr	w2, [x19, #4424]
+  cfbb38:	b0008780 	adrp	x0, 0x1dec000
+  cfbb3c:	91203400 	add	x0, x0, #0x80d
+  cfbb40:	f0008461 	adrp	x1, 0x1d8a000
+  cfbb44:	9111d821 	add	x1, x1, #0x476
+
+Disassembly of section .data:
+
+0000000001479d2c <.data+0x1479d2c>:
+ 1479d2c:	39444ac3 	ldrb	w3, [x22, #274]
+ 1479d30:	370006a3 	tbnz	w3, #0, 0x1479e04
+ 1479d34:	b9516a63 	ldr	w3, [x19, #4456]
+ 1479d38:	7100287f 	cmp	w3, #0xa
+ 1479d3c:	540006cc 	b.gt	0x1479e14
+ 1479d40:	b9515660 	ldr	w0, [x19, #4436]
+
+Disassembly of section .data:
+
+0000000001479e30 <.data+0x1479e30>:
+ 1479e30:	d503201f 	nop
+ 1479e34:	00000e88 	udf	#3720
+ 1479e38:	00000d16 	udf	#3350
+ 1479e3c:	00000014 	udf	#20

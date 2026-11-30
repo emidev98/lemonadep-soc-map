@@ -1,0 +1,7 @@
+slot=_a
+kernel=5.4.302-qgki-gc156e7c9a514
+boot_a=7e7fd55a51e48e462c37f678da366059fa4265e91d0428b12a0e03f1d5e544b3
+kernel_image=42ba1b08… (v5)
+verifiedbootstate=green
+flash.locked=1
+verified=2026-11-30 10:42

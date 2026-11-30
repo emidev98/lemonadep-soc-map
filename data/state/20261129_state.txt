@@ -1,0 +1,20 @@
+# state 2026-11-29T09:59:01+01:00
+capacity=96
+real_capacity=96
+chip_soc=96
+status=Discharging
+health=Good
+charge_full=2468000
+charge_full_design=4440000
+charge_counter=2565000
+voltage_now=4325000
+voltage_now_cell1=4325000
+voltage_now_cell2=4027000
+battery_fcc=2468
+battery_rm=2362
+battery_soh=2981
+cycle_count=94
+temp=251
+battery_notify_code=0
+---
+0

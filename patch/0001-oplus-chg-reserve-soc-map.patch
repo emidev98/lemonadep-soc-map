@@ -1,0 +1,154 @@
+From: Path C research <emi@localhost>
+Subject: [PATCH] power: oplus_chg: map the gauge-0 reserve over the real capacity
+
+The pack in this device is a 1.5 Ah aftermarket BLP827 with a bq28z610-clone
+gauge.  The gauge learns only the top ~1.23 Ah, so it reports 0 % while cell 2
+is still at ~3.70 V, and oplus_chg_update_ui_soc() then pins the UI at 1 %
+until batt_volt_min drops under vbatt_soc_1 (3310 mV), i.e. for ~5 h.  The
+shutdown itself is correct (vbatt_power_off = 3300 mV).
+
+Spread the reserve the gauge cannot see over the last 20 % of the UI: from
+gauge 10 % down the cell-min OCV is mapped linearly, 3720 mV (20 %) to
+3350 mV (0 %).  The map starts at 10 % and not at 0 because the gauge lags
+under load (at 0.86 A it still read 5 % when the cell was at the reset point).
+The IR drop is added back from icharging so the number does not swing with
+load, while the raw cell voltage always caps the result.  The old 3310 mV pin
+stays as the hard 0 % backstop: the anchor keeps the pre-force value and only
+the output is forced, so a dip recovers.  A monotonic anchor stops the value
+from rising, and wireless charging is excluded.
+
+Everything is runtime switchable through
+/sys/module/oplus_chg/parameters/soc_map_enable.
+
+Signed-off-by: Path C research <emi@localhost>
+---
+ drivers/power/oplus_chg/oplus_charger.c | 97 +++++++++++++++++++++++++++++++--
+ 1 file changed, 92 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/power/oplus_chg/oplus_charger.c b/drivers/power/oplus_chg/oplus_charger.c
+index 1111111..2222222 100644
+@@ -158,6 +158,18 @@
+ module_param(chgr_dbg_total_time, int, 0644);
+ MODULE_PARM_DESC(chgr_dbg_total_time, "debug charger total time");
+ 
++static int soc_map_enable = 1;
++module_param(soc_map_enable, int, 0644);
++MODULE_PARM_DESC(soc_map_enable, "spread the gauge-0 reserve over the last soc_map_ptop percent");
++
++static int soc_map_vfull = 3720;
++module_param(soc_map_vfull, int, 0644);
++MODULE_PARM_DESC(soc_map_vfull, "cell-min OCV in mV that maps to soc_map_ptop");
++
++static int soc_map_ptop = 20;
++module_param(soc_map_ptop, int, 0644);
++MODULE_PARM_DESC(soc_map_ptop, "screen percentage at soc_map_vfull (reserve width)");
++
+ /****************************************/
+ static int reset_mcu_delay = 0;
+ static bool suspend_charger = false;
+@@ -6902,6 +6914,58 @@
+ 	}
+ }
+ 
++/*
++ * The gauge is calibrated to the top of the pack only: it reaches 0 % about
++ * 0.30 Ah (20 % of the real 1.5 Ah) above the 3.30 V power-off, so the UI
++ * would otherwise sit at 1 % for hours.  Return the percentage that belongs
++ * to the current cell-min OCV instead.  icharging is uA and positive on
++ * discharge, so adding icharging * R back to batt_volt_min removes most of
++ * the load-dependent IR drop (measured pack R 120-300 mOhm, use 150).
++ * The raw cell voltage always caps the result with a small slack.  The map
++ * itself ends at 3350 mV: the phone was observed to reset at 3.324 V, so 0 %
++ * has to arrive before it.  The old 3310 mV pin stays as a backstop.
++ */
++#define SOC_MAP_VEMPTY		3350
++#define SOC_MAP_R_MOHM		150
++#define SOC_MAP_SLACK		2
++
++static int soc_map_last = -1;
++
++static int oplus_chg_reserve_ui_soc(struct oplus_chg_chip *chip)
++{
++	int ocv, pct, raw_pct, span;
++
++	if (soc_map_ptop <= 0 || soc_map_vfull <= SOC_MAP_VEMPTY)
++		return 1;
++
++	span = soc_map_vfull - SOC_MAP_VEMPTY;
++	ocv = chip->batt_volt_min + chip->icharging * SOC_MAP_R_MOHM / 1000000;
++	if (ocv >= soc_map_vfull)
++		pct = soc_map_ptop;
++	else if (ocv <= SOC_MAP_VEMPTY)
++		pct = 0;
++	else
++		pct = (ocv - SOC_MAP_VEMPTY) * soc_map_ptop / span;
++
++	raw_pct = chip->batt_volt_min - SOC_MAP_VEMPTY;
++	raw_pct = raw_pct > 0 ? raw_pct * soc_map_ptop / span : 0;
++	if (raw_pct + SOC_MAP_SLACK < pct)
++		pct = raw_pct + SOC_MAP_SLACK;
++	return pct;
++}
++
++/*
++ * The gauge lags under load: at 0.86 A it still read 5 % when cell 2 was already at the reset
++ * point, so waiting for exactly 0 never entered the map.  Take over from 10 % down instead;
++ * the map's own 0 plus the 3310 mV pin then end the discharge before the PMIC reset.
++ */
++static bool oplus_chg_in_soc_map(struct oplus_chg_chip *chip)
++{
++	return soc_map_enable && chip->batt_exist && !chip->charger_exist &&
++		!oplus_chg_is_wls_present(chip) &&
++		chip->soc <= 10 && chip->batt_volt_min > 2500;
++}
++
+ #define SOC_SYNC_UP_RATE_10S			2
+ #define SOC_SYNC_UP_RATE_60S			12
+ #define SOC_SYNC_DOWN_RATE_300S			60
+@@ -6999,6 +7063,7 @@
+ 	unsigned long sleep_tm = 0;
+ 	unsigned long soc_reduce_margin = 0;
+ 	bool vbatt_too_low = false;
++	bool soc_1_forced = false;
+ 	vbatt_lowerthan_3300mv = false;
+ 
+ 	if (chip->ui_soc == 100) {
+@@ -7194,11 +7259,33 @@
+ 	}
+ 	if (chip->ui_soc < 2) {
+ 		cnt = 0;
+-		if (oplus_chg_soc_reduce_slow_when_1(chip) == true) {
+-			chip->ui_soc = 0;
+-		} else {
+-			chip->ui_soc = 1;
+-		}
++		soc_1_forced = oplus_chg_soc_reduce_slow_when_1(chip);
++		chip->ui_soc = soc_1_forced ? 0 : 1;
++	}
++	if (oplus_chg_in_soc_map(chip)) {
++		int pct;
++
++		cnt = 0;
++		/*
++		 * The pin above is the hard 0 % trigger at vbatt_soc_1 (3310 mV,
++		 * 20 mV above the cut); the map itself only counts down to it.
++		 */
++		if (chip->ui_soc >= 2)
++			soc_1_forced = oplus_chg_soc_reduce_slow_when_1(chip);
++		pct = oplus_chg_reserve_ui_soc(chip);
++		if (soc_map_last >= 0 && pct > soc_map_last)
++			pct = soc_map_last;
++		soc_map_last = pct;
++		if (soc_1_forced)
++			pct = 0;
++		if (pct != chip->ui_soc)
++			charger_xlog_printk(CHG_LOG_CRTI,
++				"reserve ui_soc:%d, batt_volt_min:%d, icharging:%d, forced:%d\n",
++				pct, chip->batt_volt_min, chip->icharging,
++				soc_1_forced);
++		chip->ui_soc = pct;
++	} else {
++		soc_map_last = -1;
+ 	}
+ #ifdef OPLUS_CHG_OP_DEF
+ 	if (chip->bat_volt_different && !chip->charger_exist) {

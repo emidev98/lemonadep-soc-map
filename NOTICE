@@ -1,0 +1,17 @@
+# Attribution and source
+
+- Kernel base: LineageOS `android_kernel_oneplus_sm8350`, GPL-2.0, commit
+  `c156e7c9a5149ba1d6007c4fabc4584afc49cf78`.
+  https://github.com/LineageOS/android_kernel_oneplus_sm8350
+- OPlus charger driver and GPL-2.0 gauge code (`drivers/power/oplus_chg/`,
+  `gauge_ic/oplus_bq27541.c`) as published in the LineageOS and OnePlus OSS trees.
+  https://github.com/OnePlusOSS
+- TI bq28z610 TRM (`SLUUBJ5`) as a register reference.
+  https://www.ti.com/lit/pdf/sluubj5
+- Sinowealth SH366006 user guide as the DataFlash reference.
+  https://en.sinowealth.com/
+- Magisk (GPL-3.0) for the ramdisk patch used in the Release boot image.
+  https://github.com/topjohnwu/Magisk
+- The pack is an aftermarket BLP827 clone; OnePlus is not affiliated with this patch.
+
+The patch, cave, docs and data are GPL-2.0. See `LICENSE`.
